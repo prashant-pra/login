@@ -31,6 +31,8 @@ Use **Change** beside a cheque book’s template to select a saved layout. A res
 
 Use Node.js 24 and PostgreSQL 14 or later. Cheque Desk creates its tables and the database trigger that locks the confirmed Books organisation on startup. The included AppSail configuration runs `node server/index.js`, and the app listens on the port assigned by Catalyst.
 
+Open Cheque Desk from **Serverless → AppSail → cheque-desk → Overview** using the service URL. AppSail serves both the React client and its `/api` routes from this origin. A Slate Vite preview on `onslate.in` only hosts the client and serves the page HTML in place of the session API. [AppSail service URL](https://docs.catalyst.zoho.com/en/serverless/help/appsail/console/overview/)
+
 ### Deploy from GitHub
 
 1. Push the repository to GitHub on the `main` branch.
@@ -52,6 +54,8 @@ To build the same deployable directory locally, run `npm ci` and `npm run build:
 | `CHEQUE_ENCRYPTION_KEY` | Base64-encoded 32-byte key, generated once per environment |
 
 Register `PUBLIC_URL/api/auth/callback` and `PUBLIC_URL/api/books/connect/callback` as redirect URLs on a Zoho server-based application in the same data centre. Keep the encryption key stable across deployments. Use separate databases, OAuth configuration, and encryption keys for development and production. [Zoho OAuth setup](https://www.zoho.com/developer/oauth/web-server-apps/overview.html) · [AppSail environment and port configuration](https://docs.catalyst.zoho.com/en/serverless/help/appsail/appsail-configurations/)
+
+Set `PUBLIC_URL` to the AppSail service origin. On that origin, `/api/health` returns `ready` after PostgreSQL initialises. If it returns `configuration-required` or stays at `starting`, check the app page for setup errors and **DevOps → Logs → Application** for PostgreSQL startup messages.
 
 Sign in, create the Cheque Desk organisation, and connect under **Settings → Integrations**. Confirm the intended Books organisation, verify the initial bank and user imports, then activate staff from **Settings → Users**. Staff sign in with the verified Zoho email listed in the directory.
 

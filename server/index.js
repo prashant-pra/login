@@ -9,17 +9,20 @@ import { demoBooks } from './demo-books.js';
 import { checkBill, getRecord, validatePayment } from './books.js';
 import { mountSettings } from './settings.js';
 import { createZoho, liveConfig } from './zoho.js';
+import { createDeployment, serveClient, waitForDatabase } from './deployment.js';
 import { captureAssociation, mountAssociationReports } from './associations.js';
+
+const dist = path.resolve(import.meta.dirname, '../dist');
 
 function lookup(items, id, label) {
   return items.find(item => item.id === id) ?? fail(404, `${label} was not found.`);
 }
 
-export function createApp({ store = new MemoryStore(), config = null, provider = demoBooks } = {}) {
+export function createApp({ store = new MemoryStore(), config = null, provider = demoBooks, storeReady = false } = {}) {
   const app = express();
   const demo = !config;
   const sampleWorkspace = demo ? newWorkspace(demoIdentity, 'Cheque Desk demo', seed()) : null;
-  const ready = store.init().then(() => demo && store.create(sampleWorkspace));
+  const ready = (storeReady ? Promise.resolve() : store.init()).then(() => demo && store.create(sampleWorkspace));
   app.use(express.json({ limit: '40kb' }));
   app.use('/api', (req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -296,9 +299,7 @@ export function createApp({ store = new MemoryStore(), config = null, provider =
   });
 
   app.use('/api', (_req, res) => res.status(404).json({ error: 'API route not found.' }));
-  const dist = path.resolve(import.meta.dirname, '../dist');
-  app.use(express.static(dist));
-  app.get('/{*rest}', (_req, res) => res.sendFile(path.join(dist, 'index.html')));
+  serveClient(app, dist);
   app.use((error, _req, res, _next) => {
     const status = error.status ?? 500;
     if (status === 500) console.error(error.name, error.code || 'INTERNAL');
@@ -311,17 +312,28 @@ export function createApp({ store = new MemoryStore(), config = null, provider =
 export const { app } = createApp();
 
 if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {
-  const port = Number(process.env.X_ZOHO_CATALYST_LISTEN_PORT || process.env.PORT || 4173);
-  const host = process.env.X_ZOHO_CATALYST_LISTEN_PORT ? '0.0.0.0' : '127.0.0.1';
-  const config = process.env.APP_MODE === 'live' || process.env.X_ZOHO_CATALYST_LISTEN_PORT ? liveConfig(process.env) : null;
-  const running = config ? createApp({ config, store: new PostgresStore(config.databaseUrl), provider: createZoho(config) }) : { app, ready: Promise.resolve() };
-  await running.ready;
+  const catalystPort = process.env.X_ZOHO_CATALYST_LISTEN_PORT;
+  const port = Number(catalystPort || process.env.PORT || 4173);
+  const host = catalystPort ? '0.0.0.0' : '127.0.0.1';
+  const live = process.env.APP_MODE === 'live' || Boolean(catalystPort);
+  const running = live ? createDeployment({
+    dist,
+    configure: () => liveConfig(process.env),
+    async start(config) {
+      const store = new PostgresStore(config.databaseUrl);
+      await waitForDatabase(store);
+      const { app: liveApp, ready } = createApp({ store, config, provider: createZoho(config), storeReady: true });
+      await ready;
+      return liveApp;
+    },
+  }) : { app };
   running.app.listen(port, host, error => {
     if (error) {
       console.error(error.message);
       process.exitCode = 1;
       return;
     }
-    console.log(`Cheque Desk at http://${host}:${port}`);
+    console.log(`Cheque Desk listening at http://${host}:${port}`);
+    if (running.initialise) void running.initialise();
   });
 }
