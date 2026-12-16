@@ -1,0 +1,21 @@
+version: 1
+
+pipeline-when:
+  equal:
+    - << event.ref >>
+    - refs/heads/main
+
+jobs:
+  deploy:
+    steps:
+      - node --version
+      - npm ci --no-audit --no-fund
+      - npm test
+      - npm run build:appsail
+      - npm install --global zcatalyst-cli@1.30.0 --no-audit --no-fund
+      - catalyst deploy --only appsail --project "<< env.CATALYST_PROJECT_ID >>" --org "<< env.CATALYST_ORG >>" --dc "<< env.CATALYST_DC >>"
+
+stages:
+  - name: development
+    jobs:
+      - deploy

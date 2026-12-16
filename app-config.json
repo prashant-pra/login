@@ -1,0 +1,6 @@
+{
+  "command": "node server/index.js",
+  "build_path": "build/appsail",
+  "stack": "node24",
+  "memory": 512
+}

@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.env
+*.log
+build/
+.env.*
+!.env.example
+.catalystrc
+.catalyst/
+.DS_Store
